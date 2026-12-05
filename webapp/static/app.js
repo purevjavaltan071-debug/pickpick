@@ -194,7 +194,7 @@ function renderHero() {
       ${S.heroImg ? '<p class="imgnote">이미지는 분위기 예시 · 실제 상품은 판매처 링크에서</p>' : ""}
       <span class="badge">검색 ▲ ${Math.round(c.growth)}%</span>
       <div class="chart"><div class="lb"><span>최근 ${c.series.length}주 검색 추이</span><span>네이버 데이터랩</span></div>${spark(c.series)}</div>
-      ${c.reason ? `<div class="why"><b>${c.origin === "AI 발견" ? "AI가 기사에서 새로 발견" : "기사에서도 언급"}</b> ${esc(c.reason)}
+      ${c.reason ? `<div class="why"><b>${c.origin === "AI 발견" ? ((c.sources || []).length ? "AI가 기사에서 새로 발견" : "AI가 새로 제안 (기사 출처 없음, 검색 데이터로 검증)") : "기사에서도 언급"}</b> ${esc(c.reason)}
         ${(c.sources || []).map(x => `<a href="${esc(x.link)}" target="_blank" rel="noopener">${esc(x.source)} ${esc(x.date)} ↗</a>`).join("")}</div>` : ""}
       <p class="tagline">Street<br>Pick</p>
     </div>`;
