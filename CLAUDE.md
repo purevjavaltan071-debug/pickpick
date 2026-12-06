@@ -83,6 +83,11 @@ python run.py --mock                            # 샘플 데이터로 전체 시
 
 - 12/05 목업 사진 버전: `webapp/static/img/`(사용자 목업 이미지에서 자른 모델 hero.jpg, 카테고리 예시 jacket/tee/pants/sneakers/belt.jpg — 실제 상품 사진 아님, 로고 있는 비니·가방은 뺌). 타일·가운데·판매처 카드에 사용. 판매처 카드는 보기 모드(사진·MALL·BEST PRICE·₩가격·할인율·Go to Store) + ✎ 수정 모드. **Go to Store**: 상품 링크가 있으면 그 상품 페이지로 바로, 없으면 무신사/29CM/네이버쇼핑 검색 결과(라벨로 구분). 링크를 붙이면 도메인으로 쇼핑몰 이름 자동 입력.
 
+## 12/06 배포·점검 반영
+- 배포: https://pickpick-sale-radar.onrender.com (Render 무료, GitHub purevjavaltan071-debug/pickpick main 에 push 하면 자동 배포). 키는 Render Environment 에만.
+- 점검 결과 반영: 서버 시간 KST 고정(server.py, 'KST-9'), 인스타 카드(render.py)를 StylePick 검정·빨강으로 통일, 카드 장수 실제 표시, AI 가격 찾기는 `GEMINI_SEARCH=on`(결제 키)일 때만 버튼·아니면 "유료 키 필요" 회색 안내, 긴 아이템명 글씨 자동 축소(웹·카드), 순위는 증가율 10% 이상(`min_rank_growth`), 띄어쓰기만 다른 중복 제거(`collect.norm_kw`), 타일 숫자에 "판매처 n/2" 표기, 이미지 출처 표기(화면 왼쪽 아래·README).
+- 남음(계정 주인): ncloud API HUB pickpick 앱에서 검색 > 뉴스·블로그 체크 → 그 전엔 AI 후보가 기사 출처 없이 나옴("AI가 새로 제안"으로 표시).
+
 ## 참고 문서
 - `설계서_초안.md`, `설계서_수정할곳.md` — 팀슬랙 설계서 칸별 붙여넣기 글
 - `테스트_계획.md` — 테스트 20개 명령

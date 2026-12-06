@@ -22,6 +22,12 @@ import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+# 배포 서버(Render)는 UTC 라 캡션·카드의 '확인 시각'이 9시간 틀렸다 → 한국 시간으로 고정.
+# 'KST-9' 는 시간대 데이터 파일 없이도 되는 POSIX 표기 (한국은 서머타임 없음). Windows 는 원래 한국 시간이라 건드리지 않음.
+if hasattr(time, "tzset"):
+    os.environ["TZ"] = "KST-9"
+    time.tzset()
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -45,6 +51,15 @@ def has_naver():
 
 def has_gemini():
     return bool(os.environ.get("GEMINI_API_KEY"))
+
+
+SEARCH_BLOCKED = {"reason": ""}   # 한 번 429 가 나면 서버가 켜져 있는 동안 버튼을 끈다
+
+
+def has_gemini_search():
+    """AI 가격 찾기(Gemini + Google 검색)는 결제 등록한 키에서만 된다. 결제했으면 Render 에 GEMINI_SEARCH=on."""
+    return has_gemini() and os.environ.get("GEMINI_SEARCH", "").lower() in ("on", "1", "true") \
+        and not SEARCH_BLOCKED["reason"]
 
 
 def log_run(row):
@@ -109,7 +124,7 @@ def run_dir(run_id):
 
 def api_status(_body, _ip):
     cfg = load_config()
-    return {"mode": "live" if has_naver() else "demo", "gemini": has_gemini(),
+    return {"mode": "live" if has_naver() else "demo", "gemini": has_gemini(), "ai_prices": has_gemini_search(),
             "discover": bool(cfg.get("discover", {}).get("enabled")),
             "defaults": {"ages": cfg["audience"]["ages"], "gender": cfg["audience"]["gender"],
                          "top": cfg["top_n"], "weeks": cfg["weeks"]},
@@ -198,14 +213,17 @@ def api_ai_prices(body, ip):
     """③ AI 가격 후보 (업그레이드 B). Gemini 검색 연동이 안 되면(무료 키 429) 이유를 돌려준다."""
     out = run_dir(body.get("run_id"))
     state = json.loads((out / "trends.json").read_text(encoding="utf-8"))
-    if state["mock"] or not has_gemini():
-        return {"available": False, "reason": "데모 모드이거나 Gemini 키가 없어 AI 가격 찾기를 쓸 수 없어요"}
+    if state["mock"] or not has_gemini_search():
+        return {"available": False, "blocked": True,
+                "reason": "AI 가격 찾기는 Gemini 유료(결제 등록) 키에서만 돼요. 판매처를 직접 추가해 주세요"}
     if not rate_ok(ip):
         raise PermissionError("요청이 너무 많아요. 잠시 뒤 다시 시도해 주세요")
     cfg = load_config()
     found = finder.find_offers(state["candidates"], cfg, per_item=cfg.get("ai_offers_per_item", 4))
     (out / "ai_prices.json").write_text(json.dumps(found, ensure_ascii=False, indent=1), encoding="utf-8")
     errors = {e["error"] for e in found.values() if e["error"]}
+    if any("429" in x or "결제" in x for x in errors):
+        SEARCH_BLOCKED["reason"] = "; ".join(sorted(errors))
     return {"available": any(e["offers"] for e in found.values()), "found": found,
             "reason": "; ".join(sorted(errors))}
 

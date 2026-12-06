@@ -169,7 +169,7 @@ function renderTiles() {
     return `<button class="tile${c.keyword === S.sel ? " on" : ""}${i >= r.top ? " reserve" : ""}${ph ? " has-ph" : ""}" data-kw="${esc(c.keyword)}" title="${i >= r.top ? "예비: 가격이 모자란 아이템 대신 들어가요" : ""}">
       ${ph ? `<img class="ph" src="${ph}" alt="" loading="lazy">` : `<span class="ic">${icon(c.keyword)}</span>`}
       <span class="rk">${i >= r.top ? "예비" : String(i + 1).padStart(2, "0")}</span>
-      <span class="st${n >= need ? " ok" : ""}">${n >= need ? "✓" : n}</span>
+      <span class="st${n >= need ? " ok" : ""}" title="가격을 넣은 판매처 수 (${need}곳 이상이면 카드에 들어가요)">${n >= need ? `✓ ${n}곳` : `판매처 ${n}/${need}`}</span>
       ${c.origin === "AI 발견" ? '<span class="aitag">AI 발견</span>' : ""}
       <span class="k">${esc(c.keyword)}</span><span class="g">▲ ${Math.round(c.growth)}%</span></button>`;
   }).join("");
@@ -181,6 +181,14 @@ function renderTiles() {
   updateCta();
 }
 
+// 긴 아이템 이름은 글씨를 줄여 잘리지 않게 (공백 없는 '코듀로이팬츠' 등)
+function kwSize(kw) {
+  const longest = Math.max(...kw.split(/\s+/).map(w => [...w].length));
+  if (longest <= 4) return "";
+  const k = 4 / longest;
+  return `font-size:clamp(30px,${(6.5 * k).toFixed(2)}vw,${Math.round(92 * k)}px)`;
+}
+
 function renderHero() {
   const c = S.run.candidates.find(x => x.keyword === S.sel);
   const cat = c.category === "50000001" ? "SHOES · ACC" : "CLOTHING";
@@ -189,7 +197,7 @@ function renderHero() {
     <div class="hero">
       <span class="doodle d1">${DOODLE_CROWN}</span><span class="doodle d2">${DOODLE_STAR}</span>
       <p class="cat">${cat} · 20대 검색 급상승</p>
-      <h2 class="kw">${esc(c.keyword)}</h2>
+      <h2 class="kw" style="${kwSize(c.keyword)}">${esc(c.keyword)}</h2>
       ${S.heroImg ? "" : `<div class="bigic">${icon(c.keyword)}</div>`}
       ${S.heroImg ? '<p class="imgnote">이미지는 분위기 예시 · 실제 상품은 판매처 링크에서</p>' : ""}
       <span class="badge">검색 ▲ ${Math.round(c.growth)}%</span>
@@ -220,7 +228,8 @@ function renderCompare() {
       <a href="${esc(naver)}" target="_blank" rel="noopener">네이버 낮은가격순 ↗</a>
       <a href="${esc(musinsa)}" target="_blank" rel="noopener">무신사 검색 ↗</a>
       ${last ? `<button data-hist>지난 확인 가격 (${esc(last.checked_at.slice(5, 10))})</button>` : ""}
-      <button class="ai" data-ai ${r.mock || !S.status.gemini ? "disabled title='데모 모드이거나 서버에 Gemini 키가 없어요'" : ""}>AI 후보 찾기</button>
+      ${S.status.ai_prices && !r.mock ? '<button class="ai" data-ai>AI 후보 찾기</button>'
+        : '<span class="ai-off" title="AI가 판매처·가격을 찾는 기능은 Gemini 유료(결제 등록) 키에서만 돼요. 지금은 사람이 직접 넣어요">AI 가격 찾기 · 유료 키 필요</span>'}
     </div>
     <p class="sortby">Sort by: <b>Lowest Price</b></p>
     ${order.map(x => offerHtml(x, best, kw)).join("")}
@@ -315,7 +324,10 @@ $("#cmpBody").addEventListener("click", e => {
 
 async function aiPrices() {
   const res = await api("/api/ai-prices", { run_id: S.run.run_id });
-  if (!res.found) { toast(res.reason || "AI 가격 후보를 찾지 못했어요", true, 9000); return; }
+  if (!res.found || (!res.available && /429|결제/.test(res.reason || ""))) {
+    S.status.ai_prices = false; renderCompare();   // 오류 대신 회색 안내로 바꿈
+    toast("AI 가격 찾기는 유료 키에서만 돼요. 판매처를 직접 추가해 주세요", false, 7000); return;
+  }
   let n = 0;
   for (const [kw, e] of Object.entries(res.found)) {
     S.rows[kw] = S.rows[kw].filter(x => x.kind !== "ai");
@@ -340,7 +352,7 @@ function updateCta() {
   } else if (S.view === "copy") {
     msg.textContent = "숫자·“실시간”·“1위” 같은 표현은 쓸 수 없어요"; btn.textContent = "카드 만들기 →"; btn.disabled = !S.copy;
   } else {
-    msg.textContent = "PNG 7장 + caption.txt"; btn.textContent = "모두 받기 (.zip) ↓"; btn.disabled = !S.slides.length;
+    msg.textContent = `PNG ${S.slides.length}장 + caption.txt`; btn.textContent = "모두 받기 (.zip) ↓"; btn.disabled = !S.slides.length;
   }
 }
 
@@ -424,6 +436,7 @@ async function makeCards(force) {
   }
   box.classList.add("hidden");
   S.slides = res.slides; S.caption = res.caption;
+  $("#zipNote").textContent = `카드 ${res.slides.length}장 (1080×1350) · 아이템 ${res.slides.length - 3}개 + 표지·요약·출처. PNG는 이 브라우저에서 만들어요.`;
   $("#caption").value = res.caption;
   $("#slides").innerHTML = res.slides.map((_, i) => `<div><div class="frame"><iframe title="카드 ${i + 1}" data-i="${i}"></iframe></div>
     <div class="dl"><span>${String(i + 1).padStart(2, "0")} / ${String(res.slides.length).padStart(2, "0")}</span>

@@ -117,9 +117,23 @@ def big_enough(t, cfg):
     return t["series"][-1] >= cfg["min_last_ratio"]
 
 
+def norm_kw(kw):
+    """'어그 부츠' 와 '어그부츠' 를 같은 아이템으로 본다."""
+    return re.sub(r"\s+", "", kw or "")
+
+
 def rank_trends(trends, cfg):
-    ok = [t for t in trends if t["growth"] is not None and t["growth"] > 0 and big_enough(t, cfg)]
-    return sorted(ok, key=lambda t: t["growth"], reverse=True)
+    # 12/06: ▲3% 같은 작은 증가는 '급상승'이 아니므로 뺀다 (config min_rank_growth, 기본 10%)
+    floor = cfg.get("min_rank_growth", 10)
+    ok = [t for t in trends if t["growth"] is not None and t["growth"] >= floor and big_enough(t, cfg)]
+    ok.sort(key=lambda t: t["growth"], reverse=True)
+    seen, out = set(), []
+    for t in ok:  # 띄어쓰기만 다른 같은 아이템은 한 번만 (증가율 높은 쪽)
+        k = norm_kw(t["keyword"])
+        if k not in seen:
+            seen.add(k)
+            out.append(t)
+    return out
 
 
 def fetch_offers(keyword, cfg):

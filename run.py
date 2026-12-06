@@ -114,8 +114,13 @@ def stage_discover(cfg, today, out_dir, notes):
         print("   ⚠", meta["warning"])
     print(f"   글 {meta['docs']}개 → 후보 {len(proposals)}개 ({meta['mode']}, {meta['model']})")
     (out_dir / "discover_docs.json").write_text(json.dumps(docs, ensure_ascii=False, indent=1), encoding="utf-8")
-    known = {c["keyword"] for c in cfg["candidates"]}
-    added = [{"keyword": p["keyword"], "category": p["category"]} for p in proposals if p["keyword"] not in known]
+    known = {collect.norm_kw(c["keyword"]) for c in cfg["candidates"]}
+    added, seen = [], set(known)
+    for p in proposals:  # 기본 목록·서로 간에 띄어쓰기만 다른 중복은 빼기
+        k = collect.norm_kw(p["keyword"])
+        if k not in seen:
+            seen.add(k)
+            added.append({"keyword": p["keyword"], "category": p["category"]})
     for p in proposals:
         p["mode"] = meta["mode"]
     return cfg["candidates"] + added, proposals
@@ -125,12 +130,12 @@ def finish_discover(proposals, trends, cfg, out_dir):
     """AI 후보를 쇼핑인사이트로 검증하고, 통과한 것에 근거(기사)를 붙인다."""
     report = discover.verify(proposals, trends, cfg)
     by_kw = {r["keyword"]: r for r in report}
-    known = {c["keyword"] for c in cfg["candidates"]}
+    known = {collect.norm_kw(c["keyword"]) for c in cfg["candidates"]}
     for t in trends:
         r = by_kw.get(t["keyword"])
         if r and r["verdict"].startswith("통과"):
             # 기본 목록에 이미 있던 키워드는 '새로 발견'이 아니므로 구분한다
-            origin = "AI 추천(기본 목록에도 있음)" if t["keyword"] in known else "AI 발견"
+            origin = "AI 추천(기본 목록에도 있음)" if collect.norm_kw(t["keyword"]) in known else "AI 발견"
             t.update(origin=origin, reason=r["reason"], sources=r["sources"])
     passed = sum(r["verdict"].startswith("통과") for r in report)
     print(f"   AI 후보 {len(report)}개 중 데이터 검증 통과 {passed}개")

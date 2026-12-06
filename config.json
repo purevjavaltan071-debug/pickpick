@@ -6,6 +6,7 @@
   "min_last_ratio": 5,
   "anchors": {"50000000": "가디건", "50000001": "머플러"},
   "min_vs_anchor": 0.05,
+  "min_rank_growth": 10,
   "price_results": 40,
   "min_offers": 5,
   "min_picks": 2,
